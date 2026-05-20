@@ -1,17 +1,16 @@
 """
 app.py — Dashboard Agrícola Interativo
 Projeto: Ir Além — FIAP
-Visualização de dados de umidade, pH, Fósforo/Potássio e produtividade.
+Visualização de dados reais do agronegócio brasileiro (Safra 2023/24).
 Utiliza Streamlit + Plotly para gráficos interativos.
 """
 
 import streamlit as st
 import plotly.express as px
 import plotly.graph_objects as go
-from plotly.subplots import make_subplots
 import pandas as pd
 import numpy as np
-from dados import gerar_dados_agricolas
+from dados import carregar_dados_agricolas
 
 # ==============================================================
 # Configuração da página
@@ -41,7 +40,23 @@ CORES = {
 PALETA_CULTURAS = {
     'Soja': '#43A047',
     'Milho': '#F9A825',
+    'Milho 2ª S.': '#FFB300',
     'Café': '#795548',
+    'Algodão': '#E53935',
+    'Mandioca': '#FF7043',
+    'Cana-de-açúcar': '#8E24AA',
+    'Trigo': '#5C6BC0',
+    'Dendê (azeite)': '#26A69A',
+    'Arroz': '#00ACC1',
+    'Laranja': '#FB8C00',
+}
+
+PALETA_MECANIZACAO = {
+    'Muito Baixo': '#E53935',
+    'Baixo': '#FF7043',
+    'Médio': '#F9A825',
+    'Alto': '#66BB6A',
+    'Muito Alto': '#2E7D32',
 }
 
 PALETA_SEQUENCIAL = ['#1B5E20', '#2E7D32', '#388E3C', '#43A047',
@@ -52,7 +67,6 @@ PALETA_SEQUENCIAL = ['#1B5E20', '#2E7D32', '#388E3C', '#43A047',
 # ==============================================================
 st.markdown("""
 <style>
-    /* Cabeçalho principal */
     .main-header {
         background: linear-gradient(135deg, #1B5E20 0%, #2E7D32 50%, #43A047 100%);
         padding: 2rem 2.5rem;
@@ -70,7 +84,6 @@ st.markdown("""
         font-size: 1.05rem;
     }
 
-    /* Cards de métricas */
     .metric-card {
         background: linear-gradient(135deg, #1B5E2022, #2E7D3222);
         border: 1px solid #2E7D3244;
@@ -91,7 +104,6 @@ st.markdown("""
         font-weight: 700;
     }
 
-    /* Sidebar */
     section[data-testid="stSidebar"] {
         background: linear-gradient(180deg, #0a1a0a 0%, #112211 100%);
     }
@@ -99,7 +111,6 @@ st.markdown("""
         color: #66BB6A;
     }
 
-    /* Separadores */
     .separator {
         border: none;
         height: 2px;
@@ -107,7 +118,6 @@ st.markdown("""
         margin: 2rem 0;
     }
 
-    /* Rodapé */
     .footer {
         text-align: center;
         color: #666;
@@ -122,8 +132,8 @@ st.markdown("""
 # ==============================================================
 @st.cache_data
 def carregar_dados():
-    """Carrega e faz cache dos dados simulados."""
-    return gerar_dados_agricolas(n_registros=1500)
+    """Carrega e faz cache dos dados reais da planilha."""
+    return carregar_dados_agricolas()
 
 df = carregar_dados()
 
@@ -158,34 +168,33 @@ with st.sidebar:
 
     st.markdown("---")
 
-    # Filtro por período
-    st.markdown("### 📅 Período")
-    data_min = df['data'].min().date()
-    data_max = df['data'].max().date()
-    periodo = st.date_input(
-        "Selecione o intervalo:",
-        value=(data_min, data_max),
-        min_value=data_min,
-        max_value=data_max,
+    # Filtro por mecanização
+    st.markdown("### ⚙️ Mecanização")
+    mecanizacao_disponiveis = sorted(df['mecanizacao'].unique())
+    mecanizacao_selecionadas = st.multiselect(
+        "Selecione os níveis:",
+        options=mecanizacao_disponiveis,
+        default=mecanizacao_disponiveis,
         label_visibility="collapsed"
     )
 
     st.markdown("---")
 
-    # Filtro por tipo de solo
-    st.markdown("### 🏔️ Tipo de Solo")
-    solos_disponiveis = sorted(df['tipo_solo'].unique())
-    solos_selecionados = st.multiselect(
-        "Selecione os tipos de solo:",
-        options=solos_disponiveis,
-        default=solos_disponiveis,
+    # Filtro por estado
+    st.markdown("### 🏛️ Estado (UF)")
+    estados_disponiveis = sorted(df['estado'].unique())
+    estados_selecionados = st.multiselect(
+        "Selecione os estados:",
+        options=estados_disponiveis,
+        default=estados_disponiveis,
         label_visibility="collapsed"
     )
 
     st.markdown("---")
     st.markdown(
         "<div style='text-align:center; color:#555; font-size:0.8rem;'>"
-        "🌱 FIAP — Ir Além<br>Dashboard Agrícola v1.0"
+        "🌱 FIAP — Ir Além<br>Dashboard Agrícola v2.0<br>"
+        "Dados reais: CONAB · IBGE/PAM · MAPA · Embrapa"
         "</div>",
         unsafe_allow_html=True
     )
@@ -193,18 +202,11 @@ with st.sidebar:
 # ==============================================================
 # Aplicar filtros ao DataFrame
 # ==============================================================
-# Garantir que o período tenha duas datas
-if isinstance(periodo, tuple) and len(periodo) == 2:
-    data_inicio, data_fim = periodo
-else:
-    data_inicio, data_fim = data_min, data_max
-
 df_filtrado = df[
     (df['cultura'].isin(culturas_selecionadas)) &
     (df['regiao'].isin(regioes_selecionadas)) &
-    (df['tipo_solo'].isin(solos_selecionados)) &
-    (df['data'].dt.date >= data_inicio) &
-    (df['data'].dt.date <= data_fim)
+    (df['mecanizacao'].isin(mecanizacao_selecionadas)) &
+    (df['estado'].isin(estados_selecionados))
 ].copy()
 
 # ==============================================================
@@ -213,8 +215,8 @@ df_filtrado = df[
 st.markdown(
     '<div class="main-header">'
     '<h1>🌾 Ir Além — Dashboard Agrícola</h1>'
-    '<p>Projeto acadêmico FIAP — Visualização interativa de dados de solo, '
-    'clima e produtividade para Soja, Milho e Café no agronegócio brasileiro.</p>'
+    '<p>Projeto acadêmico FIAP — Visualização interativa de dados do agronegócio '
+    'brasileiro (Safra 2023/24). Dados reais: CONAB, IBGE/PAM, MAPA e Embrapa.</p>'
     '</div>',
     unsafe_allow_html=True
 )
@@ -231,153 +233,164 @@ col1, col2, col3, col4, col5 = st.columns(5)
 with col1:
     st.markdown(
         f'<div class="metric-card"><h3>📊 Registros</h3>'
-        f'<div class="valor">{len(df_filtrado):,}</div></div>',
+        f'<div class="valor">{len(df_filtrado)}</div></div>',
         unsafe_allow_html=True
     )
 with col2:
     st.markdown(
-        f'<div class="metric-card"><h3>💧 Umidade Média</h3>'
-        f'<div class="valor">{df_filtrado["umidade"].mean():.1f}%</div></div>',
+        f'<div class="metric-card"><h3>📍 Municípios (média)</h3>'
+        f'<div class="valor">{df_filtrado["municipios_produtores"].mean():.0f}</div></div>',
         unsafe_allow_html=True
     )
 with col3:
     st.markdown(
-        f'<div class="metric-card"><h3>🧪 pH Médio</h3>'
-        f'<div class="valor">{df_filtrado["pH"].mean():.2f}</div></div>',
+        f'<div class="metric-card"><h3>🏆 Prod. Média (kg/ha)</h3>'
+        f'<div class="valor">{df_filtrado["produtividade_kg_ha"].mean():,.0f}</div></div>',
         unsafe_allow_html=True
     )
 with col4:
     st.markdown(
-        f'<div class="metric-card"><h3>🌿 P Médio (mg/dm³)</h3>'
-        f'<div class="valor">{df_filtrado["fosforo"].mean():.1f}</div></div>',
+        f'<div class="metric-card"><h3>📈 Prod. Máx (kg/ha)</h3>'
+        f'<div class="valor">{df_filtrado["produtividade_kg_ha"].max():,.0f}</div></div>',
         unsafe_allow_html=True
     )
 with col5:
     st.markdown(
-        f'<div class="metric-card"><h3>🏆 Prod. Média (kg/ha)</h3>'
-        f'<div class="valor">{df_filtrado["produtividade"].mean():,.0f}</div></div>',
+        f'<div class="metric-card"><h3>🗺️ Estados</h3>'
+        f'<div class="valor">{df_filtrado["estado"].nunique()}</div></div>',
         unsafe_allow_html=True
     )
 
 st.markdown('<hr class="separator">', unsafe_allow_html=True)
 
 # ==============================================================
-# GRÁFICO 1 — Variação de Umidade ao Longo do Tempo (Linha)
+# GRÁFICO 1 — Produtividade por Cultura (Barras)
 # ==============================================================
-st.markdown("### 💧 Variação da Umidade do Solo ao Longo do Tempo")
+st.markdown("### 🏆 Produtividade Média por Cultura")
 
-# Agrupar por mês e cultura para suavizar a visualização
-df_umidade = (
+df_prod_cultura = (
     df_filtrado
-    .assign(mes=df_filtrado['data'].dt.to_period('M').astype(str))
-    .groupby(['mes', 'cultura'])['umidade']
-    .mean()
+    .groupby('cultura')['produtividade_kg_ha']
+    .agg(['mean', 'count'])
     .reset_index()
+    .rename(columns={'mean': 'prod_media', 'count': 'registros'})
+    .sort_values('prod_media', ascending=False)
 )
 
-fig_umidade = px.line(
-    df_umidade,
-    x='mes',
-    y='umidade',
+fig_prod_cultura = px.bar(
+    df_prod_cultura,
+    x='cultura',
+    y='prod_media',
     color='cultura',
     color_discrete_map=PALETA_CULTURAS,
-    markers=True,
-    labels={'mes': 'Mês', 'umidade': 'Umidade Média (%)', 'cultura': 'Cultura'},
-    title=''
+    labels={'cultura': 'Cultura', 'prod_media': 'Produtividade Média (kg/ha)'},
+    title='',
+    text_auto='.0f'
 )
-fig_umidade.update_layout(
+fig_prod_cultura.update_layout(
     plot_bgcolor='rgba(0,0,0,0)',
     paper_bgcolor='rgba(0,0,0,0)',
     font_color=CORES['texto'],
-    legend=dict(orientation='h', yanchor='bottom', y=1.02, xanchor='right', x=1),
-    xaxis=dict(gridcolor='#333', tickangle=-45),
-    yaxis=dict(gridcolor='#333', title='Umidade (%)'),
-    hovermode='x unified',
+    showlegend=False,
+    xaxis=dict(gridcolor='#333'),
+    yaxis=dict(gridcolor='#333', title='Produtividade (kg/ha)'),
     height=420,
 )
-st.plotly_chart(fig_umidade, use_container_width=True)
+st.plotly_chart(fig_prod_cultura, use_container_width=True)
 
 st.markdown('<hr class="separator">', unsafe_allow_html=True)
 
 # ==============================================================
-# GRÁFICO 2 — pH Médio por Tipo de Solo (Barras)
+# GRÁFICO 2 — Produtividade por Região e Cultura (Barras Agrupadas)
 # ==============================================================
-st.markdown("### 🧪 pH Médio por Tipo de Solo")
+st.markdown("### 📍 Produtividade por Região e Cultura")
 
-df_ph = (
+df_reg_cult = (
     df_filtrado
-    .groupby(['tipo_solo', 'cultura'])['pH']
+    .groupby(['regiao', 'cultura'])['produtividade_kg_ha']
     .mean()
     .reset_index()
 )
 
-fig_ph = px.bar(
-    df_ph,
-    x='tipo_solo',
-    y='pH',
+fig_reg_cult = px.bar(
+    df_reg_cult,
+    x='regiao',
+    y='produtividade_kg_ha',
     color='cultura',
     barmode='group',
     color_discrete_map=PALETA_CULTURAS,
-    labels={'tipo_solo': 'Tipo de Solo', 'pH': 'pH Médio', 'cultura': 'Cultura'},
+    labels={'regiao': 'Região', 'produtividade_kg_ha': 'Produtividade (kg/ha)', 'cultura': 'Cultura'},
     title=''
 )
-fig_ph.update_layout(
+fig_reg_cult.update_layout(
     plot_bgcolor='rgba(0,0,0,0)',
     paper_bgcolor='rgba(0,0,0,0)',
     font_color=CORES['texto'],
     legend=dict(orientation='h', yanchor='bottom', y=1.02, xanchor='right', x=1),
     xaxis=dict(gridcolor='#333'),
-    yaxis=dict(gridcolor='#333', range=[4, 7.5]),
+    yaxis=dict(gridcolor='#333'),
     height=420,
 )
-# Linha de referência para pH ideal
-fig_ph.add_hline(y=6.0, line_dash="dash", line_color="#66BB6A",
-                 annotation_text="pH ideal ≈ 6.0", annotation_position="top right")
-st.plotly_chart(fig_ph, use_container_width=True)
+st.plotly_chart(fig_reg_cult, use_container_width=True)
 
 st.markdown('<hr class="separator">', unsafe_allow_html=True)
 
 # ==============================================================
-# GRÁFICO 3 — Dispersão P/K vs Produtividade
+# GRÁFICO 3 — Mecanização vs Produtividade (Box Plot)
 # ==============================================================
-st.markdown("### 🌿 Relação Fósforo/Potássio × Produtividade")
+st.markdown("### ⚙️ Produtividade por Nível de Mecanização")
 
-# Criar coluna P+K combinada
-df_filtrado['pk_index'] = df_filtrado['fosforo'] + df_filtrado['potassio'] * 0.1
+# Ordem natural da mecanização
+ordem_mec = ['Muito Baixo', 'Baixo', 'Médio', 'Alto', 'Muito Alto']
+df_filtrado['mecanizacao_cat'] = pd.Categorical(
+    df_filtrado['mecanizacao'], categories=ordem_mec, ordered=True
+)
 
-fig_dispersao = px.scatter(
+fig_mec = px.box(
     df_filtrado,
-    x='pk_index',
-    y='produtividade',
-    color='cultura',
-    color_discrete_map=PALETA_CULTURAS,
-    opacity=0.6,
-    size='umidade',
-    size_max=12,
-    labels={
-        'pk_index': 'Índice P/K (P + K×0.1)',
-        'produtividade': 'Produtividade (kg/ha)',
-        'cultura': 'Cultura',
-        'umidade': 'Umidade (%)'
-    },
+    x='mecanizacao_cat',
+    y='produtividade_kg_ha',
+    color='mecanizacao',
+    color_discrete_map=PALETA_MECANIZACAO,
+    labels={'mecanizacao_cat': 'Mecanização', 'produtividade_kg_ha': 'Produtividade (kg/ha)'},
     title=''
 )
-# Adicionar linha de tendência
-for cultura in df_filtrado['cultura'].unique():
-    df_cult = df_filtrado[df_filtrado['cultura'] == cultura]
-    if len(df_cult) > 2:
-        z = np.polyfit(df_cult['pk_index'], df_cult['produtividade'], 1)
-        p = np.poly1d(z)
-        x_range = np.linspace(df_cult['pk_index'].min(), df_cult['pk_index'].max(), 50)
-        fig_dispersao.add_trace(go.Scatter(
-            x=x_range, y=p(x_range),
-            mode='lines',
-            line=dict(color=PALETA_CULTURAS.get(cultura, '#888'), dash='dash', width=2),
-            name=f'{cultura} (tendência)',
-            showlegend=True
-        ))
+fig_mec.update_layout(
+    plot_bgcolor='rgba(0,0,0,0)',
+    paper_bgcolor='rgba(0,0,0,0)',
+    font_color=CORES['texto'],
+    showlegend=False,
+    xaxis=dict(gridcolor='#333'),
+    yaxis=dict(gridcolor='#333'),
+    height=420,
+)
+st.plotly_chart(fig_mec, use_container_width=True)
 
-fig_dispersao.update_layout(
+st.markdown('<hr class="separator">', unsafe_allow_html=True)
+
+# ==============================================================
+# GRÁFICO 4 — Municípios Produtores por Estado (Barras Horizontais)
+# ==============================================================
+st.markdown("### 📊 Número de Municípios Produtores por Estado")
+
+df_mun = (
+    df_filtrado
+    .groupby(['estado', 'regiao'])['municipios_produtores']
+    .sum()
+    .reset_index()
+    .sort_values('municipios_produtores', ascending=True)
+)
+
+fig_mun = px.bar(
+    df_mun,
+    y='estado',
+    x='municipios_produtores',
+    color='regiao',
+    orientation='h',
+    labels={'estado': 'Estado', 'municipios_produtores': 'Municípios Produtores', 'regiao': 'Região'},
+    title=''
+)
+fig_mun.update_layout(
     plot_bgcolor='rgba(0,0,0,0)',
     paper_bgcolor='rgba(0,0,0,0)',
     font_color=CORES['texto'],
@@ -386,29 +399,34 @@ fig_dispersao.update_layout(
     yaxis=dict(gridcolor='#333'),
     height=500,
 )
-st.plotly_chart(fig_dispersao, use_container_width=True)
+st.plotly_chart(fig_mun, use_container_width=True)
 
 st.markdown('<hr class="separator">', unsafe_allow_html=True)
 
 # ==============================================================
-# GRÁFICO 4 — Bônus: Distribuição por Região (Mapa de Calor)
+# GRÁFICO 5 — Mapa de Calor: Produtividade por Estado × Cultura
 # ==============================================================
-st.markdown("### 📍 Produtividade Média por Região e Cultura")
+st.markdown("### 🔥 Produtividade Média por Estado e Cultura")
 
 df_heatmap = (
     df_filtrado
-    .groupby(['regiao', 'cultura'])['produtividade']
+    .groupby(['estado', 'cultura'])['produtividade_kg_ha']
     .mean()
     .reset_index()
-    .pivot(index='regiao', columns='cultura', values='produtividade')
+    .pivot(index='estado', columns='cultura', values='produtividade_kg_ha')
 )
+
+# Garantir que todas as culturas apareçam
+for c in culturas_selecionadas:
+    if c not in df_heatmap.columns:
+        df_heatmap[c] = None
 
 fig_heatmap = px.imshow(
     df_heatmap.values,
     x=df_heatmap.columns.tolist(),
     y=df_heatmap.index.tolist(),
     color_continuous_scale=['#1B5E20', '#43A047', '#A5D6A7', '#F9A825', '#FF8F00'],
-    labels={'x': 'Cultura', 'y': 'Região', 'color': 'Prod. (kg/ha)'},
+    labels={'x': 'Cultura', 'y': 'Estado', 'color': 'Prod. (kg/ha)'},
     text_auto='.0f',
     title=''
 )
@@ -416,9 +434,58 @@ fig_heatmap.update_layout(
     plot_bgcolor='rgba(0,0,0,0)',
     paper_bgcolor='rgba(0,0,0,0)',
     font_color=CORES['texto'],
-    height=380,
+    height=500,
 )
 st.plotly_chart(fig_heatmap, use_container_width=True)
+
+st.markdown('<hr class="separator">', unsafe_allow_html=True)
+
+# ==============================================================
+# GRÁFICO 6 — Dispersão: Municípios vs Produtividade
+# ==============================================================
+st.markdown("### 🌿 Relação: Municípios Produtores × Produtividade")
+
+fig_disp = px.scatter(
+    df_filtrado,
+    x='municipios_produtores',
+    y='produtividade_kg_ha',
+    color='cultura',
+    color_discrete_map=PALETA_CULTURAS,
+    size='municipios_produtores',
+    size_max=25,
+    hover_data=['estado', 'regiao', 'mecanizacao'],
+    labels={
+        'municipios_produtores': 'Municípios Produtores',
+        'produtividade_kg_ha': 'Produtividade (kg/ha)',
+        'cultura': 'Cultura'
+    },
+    title=''
+)
+# Adicionar linha de tendência por cultura
+for cultura in df_filtrado['cultura'].unique():
+    df_cult = df_filtrado[df_filtrado['cultura'] == cultura]
+    if len(df_cult) > 2:
+        z = np.polyfit(df_cult['municipios_produtores'], df_cult['produtividade_kg_ha'], 1)
+        p = np.poly1d(z)
+        x_range = np.linspace(df_cult['municipios_produtores'].min(), df_cult['municipios_produtores'].max(), 50)
+        fig_disp.add_trace(go.Scatter(
+            x=x_range, y=p(x_range),
+            mode='lines',
+            line=dict(color=PALETA_CULTURAS.get(cultura, '#888'), dash='dash', width=2),
+            name=f'{cultura} (tendência)',
+            showlegend=True
+        ))
+
+fig_disp.update_layout(
+    plot_bgcolor='rgba(0,0,0,0)',
+    paper_bgcolor='rgba(0,0,0,0)',
+    font_color=CORES['texto'],
+    legend=dict(orientation='h', yanchor='bottom', y=1.02, xanchor='right', x=1),
+    xaxis=dict(gridcolor='#333'),
+    yaxis=dict(gridcolor='#333'),
+    height=500,
+)
+st.plotly_chart(fig_disp, use_container_width=True)
 
 st.markdown('<hr class="separator">', unsafe_allow_html=True)
 
@@ -427,24 +494,23 @@ st.markdown('<hr class="separator">', unsafe_allow_html=True)
 # ==============================================================
 st.markdown("### 📋 Dados Brutos Filtrados")
 
-# Configuração de exibição
 col_display = st.columns([3, 1])
 with col_display[1]:
     n_linhas = st.selectbox("Linhas por página:", [10, 25, 50, 100], index=1)
 
-# Formatar dados para exibição
 df_display = df_filtrado.copy()
-df_display['data'] = df_display['data'].dt.strftime('%d/%m/%Y')
 df_display = df_display.rename(columns={
-    'data': 'Data', 'cultura': 'Cultura', 'regiao': 'Região',
-    'tipo_solo': 'Tipo de Solo', 'umidade': 'Umidade (%)',
-    'pH': 'pH', 'fosforo': 'Fósforo (mg/dm³)',
-    'potassio': 'Potássio (mg/dm³)', 'temperatura': 'Temp. (°C)',
-    'precipitacao': 'Precip. (mm)', 'produtividade': 'Prod. (kg/ha)'
+    'n_obs': 'Nº Obs.',
+    'estado': 'Estado (UF)',
+    'cultura': 'Cultura Principal',
+    'municipios_produtores': 'Municípios Produtores',
+    'produtividade_kg_ha': 'Produtividade (kg/ha)',
+    'mecanizacao': 'Nível de Mecanização',
+    'regiao': 'Região Geográfica',
+    'fonte': 'Fonte Principal'
 })
-# Remover coluna auxiliar se existir
-if 'pk_index' in df_display.columns:
-    df_display = df_display.drop(columns=['pk_index'])
+if 'mecanizacao_cat' in df_display.columns:
+    df_display = df_display.drop(columns=['mecanizacao_cat'])
 
 st.dataframe(
     df_display.head(n_linhas),
@@ -457,7 +523,7 @@ csv = df_display.to_csv(index=False).encode('utf-8')
 st.download_button(
     label="⬇️ Baixar dados filtrados (CSV)",
     data=csv,
-    file_name="dados_agricolas_filtrados.csv",
+    file_name="dados_agronegocio_filtrados.csv",
     mime="text/csv",
 )
 
@@ -467,7 +533,8 @@ st.download_button(
 st.markdown(
     '<div class="footer">'
     '🌱 Projeto Ir Além — FIAP | Dashboard Agrícola | '
-    'Dados simulados para fins acadêmicos<br>'
+    'Dados reais do agronegócio brasileiro — Safra 2023/24<br>'
+    'Fontes: CONAB · IBGE/PAM · MAPA · Embrapa · INPE · CNA Brasil<br>'
     'Desenvolvido com Streamlit + Plotly'
     '</div>',
     unsafe_allow_html=True
